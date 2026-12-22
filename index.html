@@ -177,11 +177,11 @@
       <div class="row">
         <div class="form-group">
           <label>Roll Number *</label>
-          <input type="text" id="regRoll" placeholder="e.g., MBA-2026-01" required />
+          <input type="text" id="regRoll" placeholder="e.g., 39" required />
         </div>
         <div class="form-group">
           <label>Class / Division *</label>
-          <input type="text" id="regDivision" placeholder="e.g., MBA Sem I - Div A" required />
+          <input type="text" id="regDivision" placeholder="e.g., MBA-1" required />
         </div>
       </div>
 
@@ -250,15 +250,20 @@
 <script>
   const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD3czI3Vryv9q20CJELuO-r1eEOCDbBA7CiANPru3xTvaJ664YqMAQvxTVdXaPgNeX/exec';
 
-  let currentStudent = JSON.parse(localStorage.getItem('registeredStudent') || 'null');
+  let currentStudent = null;
+  try {
+    currentStudent = JSON.parse(localStorage.getItem('registeredStudent') || 'null');
+  } catch (e) {
+    currentStudent = null;
+  }
 
   function updateLockState() {
     const uploadBtn = document.getElementById('tabUploadBtn');
-    if (currentStudent) {
+    if (currentStudent && currentStudent.rollNo) {
       uploadBtn.classList.remove('locked');
       uploadBtn.innerHTML = '📤 Upload Assignment';
-      document.getElementById('displayStudentName').textContent = currentStudent.name;
-      document.getElementById('displayStudentRoll').textContent = currentStudent.rollNo;
+      document.getElementById('displayStudentName').textContent = currentStudent.name || '';
+      document.getElementById('displayStudentRoll').textContent = currentStudent.rollNo || '';
     } else {
       uploadBtn.classList.add('locked');
       uploadBtn.innerHTML = '🔒 Upload Assignment';
@@ -308,9 +313,17 @@
     try {
       const res = await fetch(SCRIPT_URL, {
         method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      const result = await res.json();
+      const text = await res.text();
+      let result;
+      try {
+        result = JSON.parse(text);
+      } catch (parseErr) {
+        showAlert('regAlert', 'Server did not return JSON. Make sure Apps Script is deployed as "Anyone".', 'error');
+        return;
+      }
 
       if (result.status === 'success' || result.status === 'exists') {
         currentStudent = result.student;
@@ -322,7 +335,7 @@
         showAlert('regAlert', result.message || 'Registration failed.', 'error');
       }
     } catch (err) {
-      showAlert('regAlert', 'Connection error. Please check the Apps Script URL and try again.', 'error');
+      showAlert('regAlert', 'Connection error: ' + err.message, 'error');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Register & Unlock Upload Tab';
@@ -357,16 +370,24 @@
         subject: document.getElementById('subSubject').value,
         title: document.getElementById('subTitle').value.trim(),
         fileName: file.name,
-        mimeType: file.type,
+        mimeType: file.type || 'application/octet-stream',
         fileData: base64Data
       };
 
       try {
         const res = await fetch(SCRIPT_URL, {
           method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-        const result = await res.json();
+        const text = await res.text();
+        let result;
+        try {
+          result = JSON.parse(text);
+        } catch (parseErr) {
+          showAlert('uploadAlert', 'Server did not return JSON. Check Apps Script "Anyone" access.', 'error');
+          return;
+        }
 
         if (result.status === 'success') {
           showAlert('uploadAlert', 'Assignment uploaded and saved successfully!', 'success');
@@ -375,7 +396,7 @@
           showAlert('uploadAlert', result.message || 'Upload failed.', 'error');
         }
       } catch (err) {
-        showAlert('uploadAlert', 'Upload failed. Please try again.', 'error');
+        showAlert('uploadAlert', 'Upload failed: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Submit Assignment';
